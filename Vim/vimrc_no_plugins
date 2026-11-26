@@ -1,0 +1,918 @@
+" ==========================================
+" .vimrc — lightweight IDE without plugins
+" Target: Vim 8+ / Unix-like systems
+" ==========================================
+
+" ==========================================
+" Basic settings
+" ==========================================
+set nocompatible
+syntax enable
+filetype plugin indent on
+
+set hidden
+set history=1000
+set undolevels=1000
+set encoding=utf-8
+set fileencoding=utf-8
+set updatetime=300
+set timeoutlen=500
+set ttimeoutlen=10
+set backspace=indent,eol,start
+set autoread
+
+set tabstop=4
+set softtabstop=4
+set shiftwidth=4
+set expandtab
+set autoindent
+set smartindent
+set cursorline
+set cursorcolumn
+set showmatch
+set signcolumn=yes
+set scrolloff=5
+set sidescrolloff=5
+set splitbelow
+set splitright
+
+" Provides tab-completion for all file-related tasks (fuzzyfind)
+set path+=**
+set wildmenu
+set wildmode=longest:full,full
+
+" Leader keys (must be defined before <Leader> mappings)
+let mapleader = " "
+let maplocalleader = " "
+
+" Search settings & quick clear highlight
+set incsearch
+set hlsearch
+set ignorecase
+set smartcase
+nnoremap <silent> <Leader>/ :nohlsearch<CR>
+
+augroup clear_hlsearch_insert
+  autocmd!
+  autocmd InsertEnter * call feedkeys("\<Cmd>nohlsearch\<CR>", 'n')
+augroup END
+
+" ==========================================
+" Appearance & colors
+" ==========================================
+set background=dark
+if has('termguicolors')
+    set termguicolors
+endif
+
+if !empty(globpath(&runtimepath, 'colors/gizeberg.vim'))
+    colorscheme gizeberg
+elseif !empty(globpath(&runtimepath, 'colors/iceberg_custom.vim'))
+    colorscheme iceberg_custom
+else
+    colorscheme habamax
+endif
+
+" Transparent background in terminal (overridden in ~/.gvimrc for GUI)
+highlight NonText ctermbg=NONE guibg=NONE
+highlight Normal ctermbg=NONE guibg=NONE
+
+" Colorized color names
+function! s:HexToLuminance(hex) abort
+  let l:r = str2nr(a:hex[0:1], 16)
+  let l:g = str2nr(a:hex[2:3], 16)
+  let l:b = str2nr(a:hex[4:5], 16)
+  return 0.299 * l:r + 0.587 * l:g + 0.114 * l:b
+endfunction
+
+function! HighlightHexColors() abort
+  " Očisti stare hex match-eve u trenutnom prozoru
+  for l:m in getmatches()
+    if l:m.group =~# '^HexColor_'
+      call matchdelete(l:m.id)
+    endif
+  endfor
+
+  let l:seen = {}
+  for l:lnum in range(1, line('$'))
+    let l:line = getline(l:lnum)
+    let l:idx = 0
+    while 1
+      let l:match = matchstrpos(l:line, '#\x\{6\}\|#\x\{3\}\>', l:idx)
+      let l:token = l:match[0]
+      let l:start = l:match[1]
+      let l:end = l:match[2]
+      if l:start < 0
+        break
+      endif
+
+      let l:raw = strpart(l:token, 1)
+      if len(l:raw) == 3
+        let l:hex = l:raw[0] . l:raw[0] . l:raw[1] . l:raw[1] . l:raw[2] . l:raw[2]
+      else
+        let l:hex = l:raw
+      endif
+      let l:hex = toupper(l:hex)
+
+      let l:group = 'HexColor_' . l:hex
+      if !has_key(l:seen, l:group)
+        let l:seen[l:group] = 1
+        let l:fg = s:HexToLuminance(l:hex) > 140 ? '#000000' : '#ffffff'
+        execute 'highlight default ' . l:group . ' guibg=#' . l:hex . ' guifg=' . l:fg
+      endif
+
+      call matchadd(l:group, '\%' . l:lnum . 'l\%' . (l:start + 1) . 'c#' . l:raw . '\>', 10)
+      let l:idx = l:end
+    endwhile
+  endfor
+endfunction
+
+augroup hex_color_preview
+  autocmd!
+  autocmd BufEnter,BufWritePost * if &termguicolors | call HighlightHexColors() | endif
+augroup END
+
+
+
+" Relative numbers in normal mode, absolute numbers in insert mode
+set number
+set relativenumber
+augroup numbertoggle
+    autocmd!
+    autocmd InsertEnter,FocusLost,WinLeave * if &number | set norelativenumber | endif
+    autocmd InsertLeave,FocusGained,WinEnter * if &number | set relativenumber | endif
+augroup END
+
+" Restore cursor position when reopening a file
+augroup last_cursor_pos
+    autocmd!
+    autocmd BufReadPost *
+                \ if line("'\"") > 1 && line("'\"") <= line("$") && &filetype !~# 'commit' |
+                \   execute "normal! g'\"" |
+                \ endif
+augroup END
+
+" ==========================================
+" Navigation & file hygiene
+" ==========================================
+nnoremap <C-J> <C-W><C-J>
+nnoremap <C-K> <C-W><C-K>
+nnoremap <C-L> <C-W><C-L>
+nnoremap <C-H> <C-W><C-H>
+
+" ==========================================
+" Swap, Backup, Writebackup & Persistent Undo
+" ==========================================
+let s:vim_state_dir = expand('~/.vim/state')
+for s:sub in ['swap', 'backup', 'undo']
+    let s:dir = s:vim_state_dir . '/' . s:sub
+    if !isdirectory(s:dir)
+        call mkdir(s:dir, 'p', 0700)
+    endif
+endfor
+
+" 1. Swap file (oporavak nakon naglog prekida)
+set swapfile
+let &directory = s:vim_state_dir . '/swap//'
+
+" 2. Backup & Writebackup (kopija prije spremanja i sigurni upis)
+set backup
+set writebackup
+let &backupdir = s:vim_state_dir . '/backup//'
+
+" 3. Persistent undo (u / Ctrl-r radi i nakon zatvaranja i ponovnog otvaranja)
+if has('persistent_undo')
+    set undofile
+    let &undodir = s:vim_state_dir . '/undo//'
+endif
+
+
+
+" ==========================================
+" Run current file (<F5>)
+" ==========================================
+function! RunCode()
+    if empty(expand('%:p')) || &buftype !=# ''
+        echo "Save the file to disk before running it."
+        return
+    endif
+
+    if &modified
+        write
+    endif
+
+    let l:ft = &filetype
+    let l:file = shellescape(expand('%:p'))
+    let l:noext = shellescape(expand('%:p:r'))
+    let l:dir = shellescape(expand('%:p:h'))
+
+    if l:ft ==# 'python'
+        execute 'bo terminal bash -c ' . fnameescape('python3 ' . l:file . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
+    elseif l:ft ==# 'javascript'
+        execute 'bo terminal bash -c ' . fnameescape('node ' . l:file . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
+    elseif l:ft ==# 'cpp'
+        execute 'bo terminal bash -c ' . fnameescape('cd ' . l:dir . ' && g++ -Wall -Wextra -std=c++20 ' . l:file . ' -o ' . l:noext . ' && ' . l:noext . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
+    elseif l:ft ==# 'c'
+        execute 'bo terminal bash -c ' . fnameescape('cd ' . l:dir . ' && gcc -Wall -Wextra ' . l:file . ' -o ' . l:noext . ' && ' . l:noext . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
+    else
+        echo "No run command configured for filetype: " . l:ft
+    endif
+endfunction
+
+autocmd FileType * nnoremap <silent> <F5> <Esc>:w<CR>:call RunCode()<CR>
+
+
+" ==========================================
+" Local HTTP server (<F2> start/open, <F3> stop)
+" ==========================================
+let s:http_server_pid = 0
+let s:http_server_port = 3000
+let s:http_server_active_port = 0
+let s:http_server_dir = ''
+
+function! s:FindFreeHttpPort(start_port, ...) abort
+  let l:max_tries = a:0 > 0 ? a:1 : 50
+  let l:py = 'import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_STREAM); '
+        \ . 's.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); '
+        \ . 'sys.exit(0 if s.bind(("127.0.0.1",int(sys.argv[1]))) is None else 1)'
+
+  for l:port in range(a:start_port, a:start_port + l:max_tries)
+    call system('python3 -c ' . shellescape(l:py) . ' ' . l:port . ' >/dev/null 2>&1')
+    if v:shell_error == 0
+      return l:port
+    endif
+  endfor
+
+  return 0
+endfunction
+
+function! s:IsPhpContext() abort
+  return &filetype ==# 'php' || expand('%:e:L') ==# 'php'
+endfunction
+
+function! StartHttpServer() abort
+  let l:is_php = s:IsPhpContext()
+
+  if l:is_php
+    if !executable('php')
+      redrawstatus
+      echohl ErrorMsg
+      echom 'php not found in PATH'
+      echohl None
+      return
+    endif
+  else
+    if !executable('python3')
+      redrawstatus
+      echohl ErrorMsg
+      echom 'python3 not found in PATH'
+      echohl None
+      return
+    endif
+  endif
+
+  " Ako server iz ove Vim sesije već radi, ponovno otvori URL na njegovom aktivnom portu
+  if s:http_server_pid > 0
+    call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+    if v:shell_error == 0 && s:http_server_active_port > 0
+      let l:url = 'http://127.0.0.1:' . s:http_server_active_port . '/'
+      if !empty(expand('%:t'))
+        let l:url .= expand('%:t')
+      endif
+      if executable('xdg-open')
+        call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
+      endif
+      redrawstatus
+      echom 'HTTP server already running at ' . l:url
+      return
+    endif
+    let s:http_server_pid = 0
+    let s:http_server_active_port = 0
+  endif
+
+  let l:port = s:FindFreeHttpPort(s:http_server_port)
+  if l:port <= 0
+    redrawstatus
+    echohl ErrorMsg
+    echom 'No free port found starting from ' . s:http_server_port
+    echohl None
+    return
+  endif
+
+  let s:http_server_dir = expand('%:p:h')
+  if empty(s:http_server_dir) || !isdirectory(s:http_server_dir)
+    let s:http_server_dir = getcwd()
+  endif
+
+  if l:is_php
+    let l:cmd = 'exec php -S 127.0.0.1:' . l:port
+                \ . ' -t ' . shellescape(s:http_server_dir)
+                \ . ' >/dev/null 2>&1 & echo $!'
+  else
+    let l:cmd = 'cd ' . shellescape(s:http_server_dir)
+                \ . ' && exec python3 -m http.server ' . l:port
+                \ . ' --bind 127.0.0.1 >/dev/null 2>&1 & echo $!'
+  endif
+
+  let l:pid = str2nr(trim(system(l:cmd)))
+
+  if l:pid <= 0
+    redrawstatus
+    echohl ErrorMsg
+    echom 'Could not start HTTP server on port ' . l:port
+    echohl None
+    return
+  endif
+
+  let s:http_server_pid = l:pid
+  let s:http_server_active_port = l:port
+
+  " Kratka pauza da se port veže prije provjere i otvaranja preglednika
+  call system('sleep 0.3')
+  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+  if v:shell_error != 0
+    let s:http_server_pid = 0
+    let s:http_server_active_port = 0
+    redrawstatus
+    echohl ErrorMsg
+    echom 'HTTP server exited during startup on port ' . l:port
+    echohl None
+    return
+  endif
+
+  let l:url = 'http://127.0.0.1:' . l:port . '/'
+  if !empty(expand('%:t'))
+    let l:url .= expand('%:t')
+  endif
+
+  if executable('xdg-open')
+    call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
+  endif
+  redrawstatus
+  echom 'Started ' . (l:is_php ? 'PHP' : 'Python HTTP') . ' server at ' . l:url . ' (PID: ' . s:http_server_pid . ')'
+endfunction
+
+function! StopHttpServer(...) abort
+  let l:quiet = a:0 > 0 ? a:1 : 0
+
+  if s:http_server_pid <= 0
+    if !l:quiet
+      redrawstatus
+      echom 'No HTTP server started by this Vim session.'
+    endif
+    return
+  endif
+
+  call system('kill -TERM ' . s:http_server_pid . ' 2>/dev/null')
+  call system('sleep 0.1')
+  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+  if v:shell_error == 0
+    call system('kill -KILL ' . s:http_server_pid . ' 2>/dev/null')
+  endif
+
+  let s:http_server_pid = 0
+  let s:http_server_active_port = 0
+  if !l:quiet
+    redrawstatus
+    echom 'Stopped HTTP server.'
+  endif
+endfunction
+
+function! HttpServerStatus() abort
+  if s:http_server_pid <= 0 || s:http_server_active_port <= 0
+    return ''
+  endif
+
+  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+  if v:shell_error != 0
+    let s:http_server_pid = 0
+    let s:http_server_active_port = 0
+    return ''
+  endif
+
+  return '[HTTP:' . s:http_server_active_port . ']'
+endfunction
+
+augroup http_server_cleanup
+  autocmd!
+  autocmd QuitPre * if winnr('$') == 1 && tabpagenr('$') == 1 && s:http_server_pid > 0 | call StopHttpServer(1) | endif
+  autocmd VimLeavePre * if s:http_server_pid > 0 | call StopHttpServer(1) | endif
+augroup END
+
+nnoremap <silent> <F2> :call StartHttpServer()<CR>
+nnoremap <silent> <F3> :call StopHttpServer()<CR>
+
+" ==========================================
+" Buffer & terminal closing (<CR><CR>)
+" ==========================================
+function! CloseBuffer() abort
+    if &modified
+        echohl WarningMsg
+        echom 'Buffer has unsaved changes; write or discard them explicitly first.'
+        echohl None
+        return
+    endif
+
+    let l:listed = filter(range(1, bufnr('$')), 'buflisted(v:val)')
+    if len(l:listed) > 1
+        bdelete
+    else
+        enew
+    endif
+endfunction
+
+nnoremap <silent> <CR><CR> :call CloseBuffer()<CR>
+
+if exists('##TerminalOpen')
+    augroup terminal_mappings
+        autocmd!
+        autocmd TerminalOpen * tnoremap <buffer> <CR><CR> <C-\><C-n>:bd!<CR>
+    augroup END
+elseif exists('##TerminalWinOpen')
+    augroup terminal_mappings
+        autocmd!
+        autocmd TerminalWinOpen * tnoremap <buffer> <CR><CR> <C-\><C-n>:bd!<CR>
+    augroup END
+endif
+
+" ==========================================
+" Formatting (black, prettier, PHP formatters, clang-format)
+" ==========================================
+if !exists('g:auto_format_on_save')
+    let g:auto_format_on_save = 1
+endif
+let s:formatting_in_progress = 0
+
+function! s:ResolvePrettierExt() abort
+    let l:ext = expand('%:e')
+    if !empty(l:ext)
+        return l:ext
+    endif
+    let l:map = {
+                \ 'html': 'html',
+                \ 'xhtml': 'xhtml',
+                \ 'css': 'css',
+                \ 'scss': 'scss',
+                \ 'less': 'less',
+                \ 'javascript': 'js',
+                \ 'javascriptreact': 'jsx',
+                \ 'typescript': 'ts',
+                \ 'typescriptreact': 'tsx',
+                \ 'json': 'json',
+                \ 'markdown': 'md',
+                \ 'yaml': 'yaml'
+                \ }
+    return get(l:map, &filetype, 'txt')
+endfunction
+
+function! FormatWithCommand(cmd, ...) abort
+    let l:quiet = a:0 > 0 ? a:1 : 0
+    let l:ext = a:0 > 1 ? a:2 : ''
+    let l:program = get(split(a:cmd), 0, '')
+
+    if empty(l:program) || !executable(l:program)
+        if !l:quiet
+            echohl ErrorMsg
+            echom 'Formatter not found: ' . l:program
+            echohl None
+        endif
+        return 0
+    endif
+
+    let l:tmp = tempname() . (empty(l:ext) ? '' : '.' . l:ext)
+    let l:view = winsaveview()
+    let l:original = getline(1, '$')
+    call writefile(l:original, l:tmp)
+
+    let l:output = system(a:cmd . ' ' . shellescape(l:tmp) . ' 2>&1')
+    let l:status = v:shell_error
+
+    if l:status == 0 && filereadable(l:tmp)
+        let l:formatted = readfile(l:tmp)
+        if empty(l:formatted)
+            let l:formatted = ['']
+        endif
+        silent keepjumps %delete _
+        call setline(1, l:formatted)
+        call winrestview(l:view)
+        if !l:quiet
+            echom 'Formatted with ' . l:program
+        endif
+        call delete(l:tmp)
+        return 1
+    endif
+
+    if !l:quiet
+        echohl ErrorMsg
+        echom 'Formatting failed (' . l:program . '): ' . substitute(l:output, '\n\+', ' ', 'g')
+        echohl None
+    endif
+    call delete(l:tmp)
+    return 0
+endfunction
+
+function! s:HasPrettierPhpPlugin() abort
+    if !executable('prettier')
+        return 0
+    endif
+    " Provjera radi li prettier na praznoj PHP liniji s --stdin-filepath file.php
+    call system('printf "<?php\n" | prettier --stdin-filepath file.php >/dev/null 2>&1')
+    return v:shell_error == 0
+endfunction
+
+function! FormatCurrentFile(...) abort
+    let l:quiet = a:0 > 0 ? a:1 : 0
+    let l:ft = &filetype
+    let l:prettier_types = [
+                \ 'html', 'xhtml', 'css', 'scss', 'less',
+                \ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact',
+                \ 'json', 'markdown', 'yaml'
+                \ ]
+
+    if l:ft ==# 'python'
+        call FormatWithCommand('black --quiet', l:quiet, 'py')
+    elseif index(l:prettier_types, l:ft) >= 0
+        let l:ext = s:ResolvePrettierExt()
+        call FormatWithCommand('prettier --write --log-level error --stdin-filepath ' . shellescape('file.' . l:ext), l:quiet, l:ext)
+    elseif l:ft ==# 'php'
+        let l:php_plugin = '/usr/lib/node_modules/@prettier/plugin-php/src/index.mjs'
+        if executable('prettier') && filereadable(l:php_plugin)
+            call FormatWithCommand('prettier --write --log-level error --plugin ' . shellescape(l:php_plugin) . ' --stdin-filepath file.php', l:quiet, 'php')
+        elseif executable('phpcbf')
+            call FormatWithCommand('phpcbf --standard=PSR12', l:quiet, 'php')
+        elseif !l:quiet
+            echom 'No PHP formatter found (prettier-plugin-php or phpcbf).'
+        endif
+    elseif index(['c', 'cpp'], l:ft) >= 0
+        let l:ext = !empty(expand('%:e')) ? expand('%:e') : (l:ft ==# 'cpp' ? 'cpp' : 'c')
+        call FormatWithCommand('clang-format -i', l:quiet, l:ext)
+    elseif l:ft ==# 'vim'
+        let l:view = winsaveview()
+        silent keepjumps normal! gg=G
+        call winrestview(l:view)
+        if !l:quiet
+            echom 'Formatted vim script indentation'
+        endif
+    elseif !l:quiet
+        echom 'No formatter configured for filetype: ' . l:ft
+    endif
+endfunction
+
+nnoremap <silent> <Leader>f :call FormatCurrentFile(0)<CR>
+
+function! AutoFormatOnSave() abort
+    if !g:auto_format_on_save || s:formatting_in_progress
+        return
+    endif
+
+    let l:format_types = [
+                \ 'python', 'html', 'xhtml', 'css', 'scss', 'less',
+                \ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact',
+                \ 'json', 'markdown', 'yaml', 'php', 'c', 'cpp'
+                \ ]
+    if index(l:format_types, &filetype) < 0
+        return
+    endif
+
+    let s:formatting_in_progress = 1
+    try
+        call FormatCurrentFile(1)
+    finally
+        let s:formatting_in_progress = 0
+    endtry
+endfunction
+
+augroup auto_format_save
+    autocmd!
+    autocmd BufWritePre * call AutoFormatOnSave()
+augroup END
+
+nnoremap <silent> <Leader>tf :let g:auto_format_on_save = !g:auto_format_on_save \| redrawstatus \| echom 'Auto-format on save: ' . (g:auto_format_on_save ? 'ON' : 'OFF')<CR>
+
+" ==========================================
+" Linting & checks (pyright, eslint_d/eslint, php -l, prettier, clang/gcc, PyScript)
+" ==========================================
+function! s:SetQuickfixFromLines(lines, errorformat) abort
+    let l:old_efm = &errorformat
+    let &errorformat = a:errorformat
+    call setqflist([], 'r', {'lines': a:lines, 'efm': a:errorformat})
+    let &errorformat = l:old_efm
+    if len(getqflist()) > 0
+        copen
+    else
+        cclose
+        echom 'No issues found.'
+    endif
+endfunction
+
+function! CheckHtmlPyScriptSyntax() abort
+    let l:lines = getline(1, '$')
+    let l:inside = 0
+    let l:py_lines = []
+    let l:start_line = 1
+
+    for l:i in range(len(l:lines))
+        let l:line = l:lines[l:i]
+        if !l:inside && l:line =~? '<script\%([^>]*type=["'']py["'']\|[^>]*type=["'']text/python["'']\)[^>]*>'
+            let l:inside = 1
+            let l:start_line = l:i + 2
+            continue
+        elseif !l:inside && l:line =~? '<py-script\%([^>]*\)>'
+            let l:inside = 1
+            let l:start_line = l:i + 2
+            continue
+        elseif l:inside && l:line =~? '</script>\|</py-script>'
+            let l:inside = 0
+            continue
+        endif
+        if l:inside
+            call add(l:py_lines, l:line)
+        endif
+    endfor
+
+    let l:nonempty = filter(copy(l:py_lines), 'v:val !~# "^\\s*$"')
+    if empty(l:nonempty)
+        return []
+    endif
+
+    let l:min_indent = min(map(copy(l:nonempty), 'strlen(matchstr(v:val, "^\\s*"))'))
+    let l:dedented = map(copy(l:py_lines), 'strpart(v:val, l:min_indent)')
+    let l:tmp = tempname() . '.py'
+    call writefile(l:dedented, l:tmp)
+    let l:out = systemlist('python3 -m py_compile ' . shellescape(l:tmp) . ' 2>&1')
+    let l:status = v:shell_error
+    call delete(l:tmp)
+    call delete(substitute(l:tmp, '\.py$', '.pyc', ''))
+
+    if l:status != 0
+        let l:joined = join(l:out, ' ')
+        let l:err_line = str2nr(matchstr(l:joined, 'line \zs\d\+'))
+        let l:real_line = l:start_line + (l:err_line > 0 ? l:err_line - 1 : 0)
+        return [expand('%:p') . ':' . l:real_line . ':1: error: ' . l:joined]
+    endif
+    return []
+endfunction
+
+function! LintCurrentFile() abort
+    if empty(expand('%:p')) || &buftype !=# ''
+        echoerr 'Save a normal file before linting.'
+        return
+    endif
+    if &modified
+        write
+    endif
+
+    let l:ft = &filetype
+    let l:file = expand('%:p')
+    let l:quoted = shellescape(l:file)
+    let l:lines = []
+    let l:efm = '%f:%l:%c: %m'
+
+    if l:ft ==# 'python'
+        if !executable('pyright')
+            echoerr 'pyright not found in PATH'
+            return
+        endif
+        let l:lines = systemlist('pyright ' . l:quoted . ' 2>&1')
+        let l:efm = '%f:%l:%c - %t%*[^:]: %m'
+    elseif l:ft ==# 'vim'
+        let l:vim_cmd = 'try | execute "source " . fnameescape(' . string(l:file) . ') | catch | echomsg v:exception | endtry | qall!'
+        let l:lines = systemlist('vim -u NONE -Nu NONE -es -c ' . shellescape(l:vim_cmd) . ' 2>&1')
+        let l:efm = 'Error\ detected\ while\ processing\ %f:\ line\ %l:,\ %m'
+    elseif l:ft ==# 'php'
+        if !executable('php')
+            echoerr 'php not found in PATH'
+            return
+        endif
+        let l:lines = systemlist('php -l ' . l:quoted . ' 2>&1')
+        let l:efm = '%*[^:]: %m in %f on line %l'
+
+    elseif index(['cpp', 'c'], l:ft) >= 0
+        let l:cc = l:ft ==# 'cpp'
+                    \ ? (executable('clang++') ? 'clang++' : (executable('g++') ? 'g++' : ''))
+                    \ : (executable('clang') ? 'clang' : (executable('gcc') ? 'gcc' : ''))
+        if empty(l:cc)
+            echoerr 'No C/C++ compiler found (clang++/g++ or clang/gcc)'
+            return
+        endif
+        let l:std = l:ft ==# 'cpp' ? ' -std=c++20' : ''
+        let l:lines = systemlist(l:cc . l:std . ' -fsyntax-only -Wall -Wextra ' . l:quoted . ' 2>&1')
+        let l:efm = '%f:%l:%c:\ %trror:\ %m,%f:%l:%c:\ %tarning:\ %m,%f:%l:\ %trror:\ %m,%f:%l:\ %tarning:\ %m'
+
+    elseif index(['javascript', 'javascriptreact', 'typescript', 'typescriptreact'], l:ft) >= 0
+        let l:eslint_bin = executable('eslint_d') ? 'eslint_d' : (executable('eslint') ? 'eslint' : '')
+        if empty(l:eslint_bin)
+            echoerr 'eslint_d or eslint not found in PATH'
+            return
+        endif
+        let l:local_cfg = findfile('eslint.config.js', '.;') . findfile('eslint.config.mjs', '.;')
+        let l:global_cfg = expand('~/.config/eslint/eslint.config.js')
+        let l:cfg_flag = (empty(l:local_cfg) && filereadable(l:global_cfg)) ? ' --config ' . shellescape(l:global_cfg) : ''
+        let l:lines = systemlist(l:eslint_bin . ' -f unix' . l:cfg_flag . ' ' . l:quoted . ' 2>&1')
+        let l:efm = '%f:%l:%c:\ %m'
+
+    elseif index(['html', 'xhtml', 'css', 'scss', 'less', 'json', 'markdown', 'yaml'], l:ft) >= 0
+        if !executable('prettier')
+            echoerr 'prettier not found in PATH'
+            return
+        endif
+        let l:lines = systemlist('prettier --check ' . l:quoted . ' 2>&1')
+        let l:efm = '\[%t%*[^]\]\ %f:\ %m,%f:%l:%c:\ %t%*[^:]:\ %m,%f:%l:%c\ %m,%f:\ %m'
+        if l:ft ==# 'html'
+            let l:lines += CheckHtmlPyScriptSyntax()
+        endif
+
+    else
+        echom 'No linter configured for filetype: ' . l:ft
+        return
+    endif
+
+    call s:SetQuickfixFromLines(l:lines, l:efm)
+endfunction
+
+nnoremap <silent> <Leader>l :call LintCurrentFile()<CR>
+nnoremap <silent> ]q :cnext<CR>
+nnoremap <silent> [q :cprev<CR>
+
+" ==========================================
+" Native Autocompletion & Tags (clean Tab, manual triggers)
+" ==========================================
+set completeopt=menu,menuone,noselect
+set pumheight=12
+
+" Enter potvrđuje odabir samo kad je izbornik otvoren; Tab ostaje netaknut
+inoremap <expr> <CR> pumvisible() ? "\<C-y>" : "\<CR>"
+
+augroup native_omnicomplete
+    autocmd!
+    autocmd FileType html,xhtml setlocal omnifunc=htmlcomplete#CompleteTags
+    autocmd FileType css,scss,less setlocal omnifunc=csscomplete#CompleteCSS
+    autocmd FileType javascript,javascriptreact setlocal omnifunc=javascriptcomplete#CompleteJS
+    autocmd FileType php setlocal omnifunc=phpcomplete#CompletePHP
+    if has('python3') && exists('##FileType')
+        autocmd FileType python setlocal omnifunc=python3complete#Complete
+    endif
+augroup END
+
+inoremap <C-Space> <C-x><C-o>
+inoremap <C-@> <C-x><C-o>
+
+set tags=./tags;,tags;
+nnoremap <silent> <Leader>ct :silent !ctags -R .<CR>:redraw!<CR>:echom 'Tags updated'<CR>
+
+
+" ============================================================================
+" HTML / XHTML / PHP TAG COMPLETION & AUTO-CLOSE
+" ============================================================================
+let g:html_tag_case = 'lowercase'
+
+function! s:LowercaseHtmlTag() abort
+  if &filetype !~# '^\(html\|xhtml\|php\)$'
+    return
+  endif
+  if empty(v:completed_item) || !has_key(v:completed_item, 'word')
+    return
+  endif
+
+  let l:word = v:completed_item.word
+  if l:word =~# '^[A-Z][A-Z0-9:-]*$'
+    let l:col = col('.') - 1
+    let l:line = getline('.')
+    let l:start = l:col - len(l:word)
+    if l:start >= 0 && strpart(l:line, l:start, len(l:word)) ==# l:word
+      let l:new_line = strpart(l:line, 0, l:start) . tolower(l:word) . strpart(l:line, l:col)
+      call setline('.', l:new_line)
+      call cursor(line('.'), l:start + len(l:word) + 1)
+    endif
+  endif
+endfunction
+
+function! s:SmartHtmlCloseTag() abort
+  if &filetype !~# '^\(html\|xhtml\|php\)$'
+    return '>'
+  endif
+
+  let l:line = getline('.')
+  let l:before = strpart(l:line, 0, col('.') - 1)
+
+  " Provjeri postoji li neispravno zatvoren '<' ispred kursora
+  let l:lt_pos = strridx(l:before, '<')
+  if l:lt_pos < 0 || strridx(l:before, '>') > l:lt_pos
+    return '>'
+  endif
+
+  let l:inside = strpart(l:before, l:lt_pos + 1)
+  " Preskoči zatvarajuće tagove (</...), komentare/deklaracije (<!...), PHP (<?...) i self-closing (<br/>)
+  if empty(l:inside) || l:inside =~# '^[/!?]' || l:inside =~# '/$'
+    return '>'
+  endif
+
+  let l:tag = matchstr(l:inside, '^[A-Za-z][A-Za-z0-9:-]*')
+  if empty(l:tag)
+    return '>'
+  endif
+
+  let l:tag_low = tolower(l:tag)
+  let l:void_tags = [
+        \ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img',
+        \ 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'
+        \ ]
+  if index(l:void_tags, l:tag_low) >= 0
+    return '>'
+  endif
+
+  return '>' . '</' . l:tag_low . '>' . "\<Left>\<Left>\<Left>" . repeat("\<Left>", len(l:tag_low))
+endfunction
+
+function! s:SetupHtmlHelpers() abort
+  setlocal omnifunc=htmlcomplete#CompleteTags
+  inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
+  autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
+endfunction
+
+augroup html_tag_helpers
+  autocmd!
+  autocmd FileType html,xhtml call s:SetupHtmlHelpers()
+  autocmd FileType php inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
+  autocmd FileType php autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
+augroup END
+
+
+" ==========================================
+" Manual Powerline Statusline (no plugins)
+" ==========================================
+set laststatus=2
+set noshowmode
+
+function! PowerlineMode() abort
+    let l:m = mode()
+    if l:m ==# 'n'
+        return 'NORMAL'
+    elseif l:m ==# 'i'
+        return 'INSERT'
+    elseif index(['v', 'V', "\<C-v>"], l:m) >= 0
+        return 'VISUAL'
+    elseif l:m ==# 'R'
+        return 'REPLACE'
+    elseif l:m ==# 'c'
+        return 'COMMAND'
+    elseif l:m ==# 't'
+        return 'TERMINAL'
+    endif
+    return toupper(l:m)
+endfunction
+
+function! GitBranch() abort
+    let l:dir = expand('%:p:h')
+    if empty(l:dir) || !isdirectory(l:dir)
+        let l:dir = getcwd()
+    endif
+    let l:git_dir = finddir('.git', l:dir . ';')
+    if empty(l:git_dir)
+        return ''
+    endif
+    let l:head_file = l:git_dir . '/HEAD'
+    if !filereadable(l:head_file)
+        return ''
+    endif
+    let l:head_lines = readfile(l:head_file, '', 1)
+    if empty(l:head_lines)
+        return ''
+    endif
+    let l:head = l:head_lines[0]
+    if l:head =~# '^ref: refs/heads/'
+        return '🌿 ' . substitute(l:head, '^ref: refs/heads/', '', '')
+    endif
+    return '📌 ' . strpart(l:head, 0, 7)
+endfunction
+
+function! AutoFmtBadge() abort
+    return get(g:, 'auto_format_on_save', 0) ? '✨ FMT:ON' : '⏸️ FMT:OFF'
+endfunction
+
+function! HttpServerBadge() abort
+    return exists('s:http_server_pid') && s:http_server_pid > 0 ? '🌐 HTTP:ON' : '🔌 HTTP:OFF'
+endfunction
+
+function! SetupPowerlineColors() abort
+    highlight User1 guifg=#161821 guibg=#84a0c6 gui=bold ctermfg=234 ctermbg=110 cterm=bold
+    highlight User2 guifg=#c6c8d1 guibg=#1e2132 ctermfg=252 ctermbg=235 cterm=NONE
+    highlight User3 guifg=#b4be82 guibg=#161821 ctermfg=143 ctermbg=234 cterm=NONE
+    highlight User4 guifg=#e2a478 guibg=#1e2132 ctermfg=216 ctermbg=235 cterm=NONE
+    highlight User5 guifg=#161821 guibg=#89b8c2 gui=bold ctermfg=234 ctermbg=109 cterm=bold
+endfunction
+
+augroup manual_powerline
+    autocmd!
+    autocmd ColorScheme,VimEnter * call SetupPowerlineColors()
+augroup END
+call SetupPowerlineColors()
+
+set statusline=
+set statusline+=%1*\ %{PowerlineMode()}\ %*
+set statusline+=%2*\ 📄\ %t%m%r\ %*
+set statusline+=%3*%{GitBranch()}\ %*
+set statusline+=%=
+set statusline+=%4*\ %{AutoFmtBadge()}\ \|\ %{HttpServerBadge()}\ 
+set statusline+=%2*\ 🏷️\ %{&filetype!=#''?&filetype:'no\ ft'}\ 
+set statusline+=%5*\ 📍\ %l:%c\ (%p%%)\ %*
