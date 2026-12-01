@@ -53,9 +53,28 @@ set smartcase
 nnoremap <silent> <Leader>/ :nohlsearch<CR>
 
 augroup clear_hlsearch_insert
-  autocmd!
-  autocmd InsertEnter * call feedkeys("\<Cmd>nohlsearch\<CR>", 'n')
+    autocmd!
+    autocmd InsertEnter * call feedkeys("\<Cmd>nohlsearch\<CR>", 'n')
 augroup END
+
+" Kretanje kroz popup izbornik s Tab / Shift-Tab
+inoremap <expr> <Tab>   pumvisible() ? "\<C-n>" : "\<Tab>"
+inoremap <expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<S-Tab>"
+
+" Potvrda odabira iz popup izbornika s Enter bez novog reda
+inoremap <expr> <CR>    pumvisible() ? "\<C-y>" : "\<CR>"
+
+" ==========================================
+" Netrw (builtin NERDTree)
+" ==========================================
+let g:netrw_banner = 0          " Sakrij gornji info banner
+let g:netrw_liststyle = 3       " Stablasti (tree) prikaz
+let g:netrw_browse_split = 4    " Otvori datoteku u prethodnom prozoru
+let g:netrw_altv = 1            " Otvori vertikalne splitove s desne strane
+let g:netrw_winsize = 20        " Širina bočne trake u postocima
+
+" Toggle stabla datoteka na Ctrl+n
+nnoremap <silent> <C-n> :Lexplore<CR>
 
 " ==========================================
 " Appearance & colors
@@ -79,57 +98,57 @@ highlight Normal ctermbg=NONE guibg=NONE
 
 " Colorized color names
 function! s:HexToLuminance(hex) abort
-  let l:r = str2nr(a:hex[0:1], 16)
-  let l:g = str2nr(a:hex[2:3], 16)
-  let l:b = str2nr(a:hex[4:5], 16)
-  return 0.299 * l:r + 0.587 * l:g + 0.114 * l:b
+    let l:r = str2nr(a:hex[0:1], 16)
+    let l:g = str2nr(a:hex[2:3], 16)
+    let l:b = str2nr(a:hex[4:5], 16)
+    return 0.299 * l:r + 0.587 * l:g + 0.114 * l:b
 endfunction
 
 function! HighlightHexColors() abort
-  " Očisti stare hex match-eve u trenutnom prozoru
-  for l:m in getmatches()
-    if l:m.group =~# '^HexColor_'
-      call matchdelete(l:m.id)
-    endif
-  endfor
+    " Očisti stare hex match-eve u trenutnom prozoru
+    for l:m in getmatches()
+        if l:m.group =~# '^HexColor_'
+            call matchdelete(l:m.id)
+        endif
+    endfor
 
-  let l:seen = {}
-  for l:lnum in range(1, line('$'))
-    let l:line = getline(l:lnum)
-    let l:idx = 0
-    while 1
-      let l:match = matchstrpos(l:line, '#\x\{6\}\|#\x\{3\}\>', l:idx)
-      let l:token = l:match[0]
-      let l:start = l:match[1]
-      let l:end = l:match[2]
-      if l:start < 0
-        break
-      endif
+    let l:seen = {}
+    for l:lnum in range(1, line('$'))
+        let l:line = getline(l:lnum)
+        let l:idx = 0
+        while 1
+            let l:match = matchstrpos(l:line, '#\x\{6\}\|#\x\{3\}\>', l:idx)
+            let l:token = l:match[0]
+            let l:start = l:match[1]
+            let l:end = l:match[2]
+            if l:start < 0
+                break
+            endif
 
-      let l:raw = strpart(l:token, 1)
-      if len(l:raw) == 3
-        let l:hex = l:raw[0] . l:raw[0] . l:raw[1] . l:raw[1] . l:raw[2] . l:raw[2]
-      else
-        let l:hex = l:raw
-      endif
-      let l:hex = toupper(l:hex)
+            let l:raw = strpart(l:token, 1)
+            if len(l:raw) == 3
+                let l:hex = l:raw[0] . l:raw[0] . l:raw[1] . l:raw[1] . l:raw[2] . l:raw[2]
+            else
+                let l:hex = l:raw
+            endif
+            let l:hex = toupper(l:hex)
 
-      let l:group = 'HexColor_' . l:hex
-      if !has_key(l:seen, l:group)
-        let l:seen[l:group] = 1
-        let l:fg = s:HexToLuminance(l:hex) > 140 ? '#000000' : '#ffffff'
-        execute 'highlight default ' . l:group . ' guibg=#' . l:hex . ' guifg=' . l:fg
-      endif
+            let l:group = 'HexColor_' . l:hex
+            if !has_key(l:seen, l:group)
+                let l:seen[l:group] = 1
+                let l:fg = s:HexToLuminance(l:hex) > 140 ? '#000000' : '#ffffff'
+                execute 'highlight default ' . l:group . ' guibg=#' . l:hex . ' guifg=' . l:fg
+            endif
 
-      call matchadd(l:group, '\%' . l:lnum . 'l\%' . (l:start + 1) . 'c#' . l:raw . '\>', 10)
-      let l:idx = l:end
-    endwhile
-  endfor
+            call matchadd(l:group, '\%' . l:lnum . 'l\%' . (l:start + 1) . 'c#' . l:raw . '\>', 10)
+            let l:idx = l:end
+        endwhile
+    endfor
 endfunction
 
 augroup hex_color_preview
-  autocmd!
-  autocmd BufEnter,BufWritePost * if &termguicolors | call HighlightHexColors() | endif
+    autocmd!
+    autocmd BufEnter,BufWritePost * if &termguicolors | call HighlightHexColors() | endif
 augroup END
 
 
@@ -214,6 +233,8 @@ function! RunCode()
         execute 'bo terminal bash -c ' . fnameescape('cd ' . l:dir . ' && g++ -Wall -Wextra -std=c++20 ' . l:file . ' -o ' . l:noext . ' && ' . l:noext . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
     elseif l:ft ==# 'c'
         execute 'bo terminal bash -c ' . fnameescape('cd ' . l:dir . ' && gcc -Wall -Wextra ' . l:file . ' -o ' . l:noext . ' && ' . l:noext . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
+    elseif index(['sh', 'bash'], l:ft) >= 0
+        execute 'bo terminal bash -c ' . fnameescape('bash ' . l:file . '; echo ""; echo "Press any key to close..."; read -n 1 -s')
     else
         echo "No run command configured for filetype: " . l:ft
     endif
@@ -231,172 +252,172 @@ let s:http_server_active_port = 0
 let s:http_server_dir = ''
 
 function! s:FindFreeHttpPort(start_port, ...) abort
-  let l:max_tries = a:0 > 0 ? a:1 : 50
-  let l:py = 'import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_STREAM); '
-        \ . 's.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); '
-        \ . 'sys.exit(0 if s.bind(("127.0.0.1",int(sys.argv[1]))) is None else 1)'
+    let l:max_tries = a:0 > 0 ? a:1 : 50
+    let l:py = 'import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_STREAM); '
+                \ . 's.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); '
+                \ . 'sys.exit(0 if s.bind(("127.0.0.1",int(sys.argv[1]))) is None else 1)'
 
-  for l:port in range(a:start_port, a:start_port + l:max_tries)
-    call system('python3 -c ' . shellescape(l:py) . ' ' . l:port . ' >/dev/null 2>&1')
-    if v:shell_error == 0
-      return l:port
-    endif
-  endfor
+    for l:port in range(a:start_port, a:start_port + l:max_tries)
+        call system('python3 -c ' . shellescape(l:py) . ' ' . l:port . ' >/dev/null 2>&1')
+        if v:shell_error == 0
+            return l:port
+        endif
+    endfor
 
-  return 0
+    return 0
 endfunction
 
 function! s:IsPhpContext() abort
-  return &filetype ==# 'php' || expand('%:e:L') ==# 'php'
+    return &filetype ==# 'php' || expand('%:e:L') ==# 'php'
 endfunction
 
 function! StartHttpServer() abort
-  let l:is_php = s:IsPhpContext()
+    let l:is_php = s:IsPhpContext()
 
-  if l:is_php
-    if !executable('php')
-      redrawstatus
-      echohl ErrorMsg
-      echom 'php not found in PATH'
-      echohl None
-      return
+    if l:is_php
+        if !executable('php')
+            redrawstatus
+            echohl ErrorMsg
+            echom 'php not found in PATH'
+            echohl None
+            return
+        endif
+    else
+        if !executable('python3')
+            redrawstatus
+            echohl ErrorMsg
+            echom 'python3 not found in PATH'
+            echohl None
+            return
+        endif
     endif
-  else
-    if !executable('python3')
-      redrawstatus
-      echohl ErrorMsg
-      echom 'python3 not found in PATH'
-      echohl None
-      return
-    endif
-  endif
 
-  " Ako server iz ove Vim sesije već radi, ponovno otvori URL na njegovom aktivnom portu
-  if s:http_server_pid > 0
+    " Ako server iz ove Vim sesije već radi, ponovno otvori URL na njegovom aktivnom portu
+    if s:http_server_pid > 0
+        call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+        if v:shell_error == 0 && s:http_server_active_port > 0
+            let l:url = 'http://127.0.0.1:' . s:http_server_active_port . '/'
+            if !empty(expand('%:t'))
+                let l:url .= expand('%:t')
+            endif
+            if executable('xdg-open')
+                call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
+            endif
+            redrawstatus
+            echom 'HTTP server already running at ' . l:url
+            return
+        endif
+        let s:http_server_pid = 0
+        let s:http_server_active_port = 0
+    endif
+
+    let l:port = s:FindFreeHttpPort(s:http_server_port)
+    if l:port <= 0
+        redrawstatus
+        echohl ErrorMsg
+        echom 'No free port found starting from ' . s:http_server_port
+        echohl None
+        return
+    endif
+
+    let s:http_server_dir = expand('%:p:h')
+    if empty(s:http_server_dir) || !isdirectory(s:http_server_dir)
+        let s:http_server_dir = getcwd()
+    endif
+
+    if l:is_php
+        let l:cmd = 'exec php -S 127.0.0.1:' . l:port
+                    \ . ' -t ' . shellescape(s:http_server_dir)
+                    \ . ' >/dev/null 2>&1 & echo $!'
+    else
+        let l:cmd = 'cd ' . shellescape(s:http_server_dir)
+                    \ . ' && exec python3 -m http.server ' . l:port
+                    \ . ' --bind 127.0.0.1 >/dev/null 2>&1 & echo $!'
+    endif
+
+    let l:pid = str2nr(trim(system(l:cmd)))
+
+    if l:pid <= 0
+        redrawstatus
+        echohl ErrorMsg
+        echom 'Could not start HTTP server on port ' . l:port
+        echohl None
+        return
+    endif
+
+    let s:http_server_pid = l:pid
+    let s:http_server_active_port = l:port
+
+    " Kratka pauza da se port veže prije provjere i otvaranja preglednika
+    call system('sleep 0.3')
     call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
-    if v:shell_error == 0 && s:http_server_active_port > 0
-      let l:url = 'http://127.0.0.1:' . s:http_server_active_port . '/'
-      if !empty(expand('%:t'))
-        let l:url .= expand('%:t')
-      endif
-      if executable('xdg-open')
-        call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
-      endif
-      redrawstatus
-      echom 'HTTP server already running at ' . l:url
-      return
+    if v:shell_error != 0
+        let s:http_server_pid = 0
+        let s:http_server_active_port = 0
+        redrawstatus
+        echohl ErrorMsg
+        echom 'HTTP server exited during startup on port ' . l:port
+        echohl None
+        return
     endif
-    let s:http_server_pid = 0
-    let s:http_server_active_port = 0
-  endif
 
-  let l:port = s:FindFreeHttpPort(s:http_server_port)
-  if l:port <= 0
+    let l:url = 'http://127.0.0.1:' . l:port . '/'
+    if !empty(expand('%:t'))
+        let l:url .= expand('%:t')
+    endif
+
+    if executable('xdg-open')
+        call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
+    endif
     redrawstatus
-    echohl ErrorMsg
-    echom 'No free port found starting from ' . s:http_server_port
-    echohl None
-    return
-  endif
-
-  let s:http_server_dir = expand('%:p:h')
-  if empty(s:http_server_dir) || !isdirectory(s:http_server_dir)
-    let s:http_server_dir = getcwd()
-  endif
-
-  if l:is_php
-    let l:cmd = 'exec php -S 127.0.0.1:' . l:port
-                \ . ' -t ' . shellescape(s:http_server_dir)
-                \ . ' >/dev/null 2>&1 & echo $!'
-  else
-    let l:cmd = 'cd ' . shellescape(s:http_server_dir)
-                \ . ' && exec python3 -m http.server ' . l:port
-                \ . ' --bind 127.0.0.1 >/dev/null 2>&1 & echo $!'
-  endif
-
-  let l:pid = str2nr(trim(system(l:cmd)))
-
-  if l:pid <= 0
-    redrawstatus
-    echohl ErrorMsg
-    echom 'Could not start HTTP server on port ' . l:port
-    echohl None
-    return
-  endif
-
-  let s:http_server_pid = l:pid
-  let s:http_server_active_port = l:port
-
-  " Kratka pauza da se port veže prije provjere i otvaranja preglednika
-  call system('sleep 0.3')
-  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
-  if v:shell_error != 0
-    let s:http_server_pid = 0
-    let s:http_server_active_port = 0
-    redrawstatus
-    echohl ErrorMsg
-    echom 'HTTP server exited during startup on port ' . l:port
-    echohl None
-    return
-  endif
-
-  let l:url = 'http://127.0.0.1:' . l:port . '/'
-  if !empty(expand('%:t'))
-    let l:url .= expand('%:t')
-  endif
-
-  if executable('xdg-open')
-    call system('xdg-open ' . shellescape(l:url) . ' >/dev/null 2>&1 &')
-  endif
-  redrawstatus
-  echom 'Started ' . (l:is_php ? 'PHP' : 'Python HTTP') . ' server at ' . l:url . ' (PID: ' . s:http_server_pid . ')'
+    echom 'Started ' . (l:is_php ? 'PHP' : 'Python HTTP') . ' server at ' . l:url . ' (PID: ' . s:http_server_pid . ')'
 endfunction
 
 function! StopHttpServer(...) abort
-  let l:quiet = a:0 > 0 ? a:1 : 0
+    let l:quiet = a:0 > 0 ? a:1 : 0
 
-  if s:http_server_pid <= 0
-    if !l:quiet
-      redrawstatus
-      echom 'No HTTP server started by this Vim session.'
+    if s:http_server_pid <= 0
+        if !l:quiet
+            redrawstatus
+            echom 'No HTTP server started by this Vim session.'
+        endif
+        return
     endif
-    return
-  endif
 
-  call system('kill -TERM ' . s:http_server_pid . ' 2>/dev/null')
-  call system('sleep 0.1')
-  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
-  if v:shell_error == 0
-    call system('kill -KILL ' . s:http_server_pid . ' 2>/dev/null')
-  endif
+    call system('kill -TERM ' . s:http_server_pid . ' 2>/dev/null')
+    call system('sleep 0.1')
+    call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+    if v:shell_error == 0
+        call system('kill -KILL ' . s:http_server_pid . ' 2>/dev/null')
+    endif
 
-  let s:http_server_pid = 0
-  let s:http_server_active_port = 0
-  if !l:quiet
-    redrawstatus
-    echom 'Stopped HTTP server.'
-  endif
+    let s:http_server_pid = 0
+    let s:http_server_active_port = 0
+    if !l:quiet
+        redrawstatus
+        echom 'Stopped HTTP server.'
+    endif
 endfunction
 
 function! HttpServerStatus() abort
-  if s:http_server_pid <= 0 || s:http_server_active_port <= 0
-    return ''
-  endif
+    if s:http_server_pid <= 0 || s:http_server_active_port <= 0
+        return ''
+    endif
 
-  call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
-  if v:shell_error != 0
-    let s:http_server_pid = 0
-    let s:http_server_active_port = 0
-    return ''
-  endif
+    call system('kill -0 ' . s:http_server_pid . ' 2>/dev/null')
+    if v:shell_error != 0
+        let s:http_server_pid = 0
+        let s:http_server_active_port = 0
+        return ''
+    endif
 
-  return '[HTTP:' . s:http_server_active_port . ']'
+    return '[HTTP:' . s:http_server_active_port . ']'
 endfunction
 
 augroup http_server_cleanup
-  autocmd!
-  autocmd QuitPre * if winnr('$') == 1 && tabpagenr('$') == 1 && s:http_server_pid > 0 | call StopHttpServer(1) | endif
-  autocmd VimLeavePre * if s:http_server_pid > 0 | call StopHttpServer(1) | endif
+    autocmd!
+    autocmd QuitPre * if winnr('$') == 1 && tabpagenr('$') == 1 && s:http_server_pid > 0 | call StopHttpServer(1) | endif
+    autocmd VimLeavePre * if s:http_server_pid > 0 | call StopHttpServer(1) | endif
 augroup END
 
 nnoremap <silent> <F2> :call StartHttpServer()<CR>
@@ -534,6 +555,9 @@ function! FormatCurrentFile(...) abort
     elseif index(l:prettier_types, l:ft) >= 0
         let l:ext = s:ResolvePrettierExt()
         call FormatWithCommand('prettier --write --log-level error --stdin-filepath ' . shellescape('file.' . l:ext), l:quiet, l:ext)
+    elseif index(['sh', 'bash'], l:ft) >= 0
+        let l:dialect = l:ft ==# 'bash' ? 'bash' : 'posix'
+        call FormatWithCommand('shfmt -i 4 -w -ln=' . l:dialect, l:quiet, 'sh')
     elseif l:ft ==# 'php'
         let l:php_plugin = '/usr/lib/node_modules/@prettier/plugin-php/src/index.mjs'
         if executable('prettier') && filereadable(l:php_plugin)
@@ -568,7 +592,7 @@ function! AutoFormatOnSave() abort
     let l:format_types = [
                 \ 'python', 'html', 'xhtml', 'css', 'scss', 'less',
                 \ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact',
-                \ 'json', 'markdown', 'yaml', 'php', 'c', 'cpp'
+                \ 'json', 'markdown', 'yaml', 'php', 'c', 'cpp', 'sh', 'bash'
                 \ ]
     if index(l:format_types, &filetype) < 0
         return
@@ -711,6 +735,20 @@ function! LintCurrentFile() abort
         let l:lines = systemlist(l:eslint_bin . ' -f unix' . l:cfg_flag . ' ' . l:quoted . ' 2>&1')
         let l:efm = '%f:%l:%c:\ %m'
 
+    elseif index(['sh', 'bash'], l:ft) >= 0
+        if executable('shellcheck')
+            let l:lines = systemlist('shellcheck -f gcc ' . l:quoted . ' 2>&1')
+            let l:efm = '%f:%l:%c:\ %t%*[^:]:\ %m'
+        elseif executable('bash')
+            let l:lines = systemlist('bash -n ' . l:quoted . ' 2>&1')
+            let l:efm = '%f:\ line\ %l:\ %m'
+        else
+            if !l:quiet
+                echoerr 'Neither shellcheck nor bash found in PATH'
+            endif
+            return
+        endif
+
     elseif index(['html', 'xhtml', 'css', 'scss', 'less', 'json', 'markdown', 'yaml'], l:ft) >= 0
         if !executable('prettier')
             echoerr 'prettier not found in PATH'
@@ -767,74 +805,74 @@ nnoremap <silent> <Leader>ct :silent !ctags -R .<CR>:redraw!<CR>:echom 'Tags upd
 let g:html_tag_case = 'lowercase'
 
 function! s:LowercaseHtmlTag() abort
-  if &filetype !~# '^\(html\|xhtml\|php\)$'
-    return
-  endif
-  if empty(v:completed_item) || !has_key(v:completed_item, 'word')
-    return
-  endif
-
-  let l:word = v:completed_item.word
-  if l:word =~# '^[A-Z][A-Z0-9:-]*$'
-    let l:col = col('.') - 1
-    let l:line = getline('.')
-    let l:start = l:col - len(l:word)
-    if l:start >= 0 && strpart(l:line, l:start, len(l:word)) ==# l:word
-      let l:new_line = strpart(l:line, 0, l:start) . tolower(l:word) . strpart(l:line, l:col)
-      call setline('.', l:new_line)
-      call cursor(line('.'), l:start + len(l:word) + 1)
+    if &filetype !~# '^\(html\|xhtml\|php\)$'
+        return
     endif
-  endif
+    if empty(v:completed_item) || !has_key(v:completed_item, 'word')
+        return
+    endif
+
+    let l:word = v:completed_item.word
+    if l:word =~# '^[A-Z][A-Z0-9:-]*$'
+        let l:col = col('.') - 1
+        let l:line = getline('.')
+        let l:start = l:col - len(l:word)
+        if l:start >= 0 && strpart(l:line, l:start, len(l:word)) ==# l:word
+            let l:new_line = strpart(l:line, 0, l:start) . tolower(l:word) . strpart(l:line, l:col)
+            call setline('.', l:new_line)
+            call cursor(line('.'), l:start + len(l:word) + 1)
+        endif
+    endif
 endfunction
 
 function! s:SmartHtmlCloseTag() abort
-  if &filetype !~# '^\(html\|xhtml\|php\)$'
-    return '>'
-  endif
+    if &filetype !~# '^\(html\|xhtml\|php\)$'
+        return '>'
+    endif
 
-  let l:line = getline('.')
-  let l:before = strpart(l:line, 0, col('.') - 1)
+    let l:line = getline('.')
+    let l:before = strpart(l:line, 0, col('.') - 1)
 
-  " Provjeri postoji li neispravno zatvoren '<' ispred kursora
-  let l:lt_pos = strridx(l:before, '<')
-  if l:lt_pos < 0 || strridx(l:before, '>') > l:lt_pos
-    return '>'
-  endif
+    " Provjeri postoji li neispravno zatvoren '<' ispred kursora
+    let l:lt_pos = strridx(l:before, '<')
+    if l:lt_pos < 0 || strridx(l:before, '>') > l:lt_pos
+        return '>'
+    endif
 
-  let l:inside = strpart(l:before, l:lt_pos + 1)
-  " Preskoči zatvarajuće tagove (</...), komentare/deklaracije (<!...), PHP (<?...) i self-closing (<br/>)
-  if empty(l:inside) || l:inside =~# '^[/!?]' || l:inside =~# '/$'
-    return '>'
-  endif
+    let l:inside = strpart(l:before, l:lt_pos + 1)
+    " Preskoči zatvarajuće tagove (</...), komentare/deklaracije (<!...), PHP (<?...) i self-closing (<br/>)
+    if empty(l:inside) || l:inside =~# '^[/!?]' || l:inside =~# '/$'
+        return '>'
+    endif
 
-  let l:tag = matchstr(l:inside, '^[A-Za-z][A-Za-z0-9:-]*')
-  if empty(l:tag)
-    return '>'
-  endif
+    let l:tag = matchstr(l:inside, '^[A-Za-z][A-Za-z0-9:-]*')
+    if empty(l:tag)
+        return '>'
+    endif
 
-  let l:tag_low = tolower(l:tag)
-  let l:void_tags = [
-        \ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img',
-        \ 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'
-        \ ]
-  if index(l:void_tags, l:tag_low) >= 0
-    return '>'
-  endif
+    let l:tag_low = tolower(l:tag)
+    let l:void_tags = [
+                \ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img',
+                \ 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'
+                \ ]
+    if index(l:void_tags, l:tag_low) >= 0
+        return '>'
+    endif
 
-  return '>' . '</' . l:tag_low . '>' . "\<Left>\<Left>\<Left>" . repeat("\<Left>", len(l:tag_low))
+    return '>' . '</' . l:tag_low . '>' . "\<Left>\<Left>\<Left>" . repeat("\<Left>", len(l:tag_low))
 endfunction
 
 function! s:SetupHtmlHelpers() abort
-  setlocal omnifunc=htmlcomplete#CompleteTags
-  inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
-  autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
+    setlocal omnifunc=htmlcomplete#CompleteTags
+    inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
+    autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
 endfunction
 
 augroup html_tag_helpers
-  autocmd!
-  autocmd FileType html,xhtml call s:SetupHtmlHelpers()
-  autocmd FileType php inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
-  autocmd FileType php autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
+    autocmd!
+    autocmd FileType html,xhtml call s:SetupHtmlHelpers()
+    autocmd FileType php inoremap <buffer> <expr> > <SID>SmartHtmlCloseTag()
+    autocmd FileType php autocmd! CompleteDone <buffer> call <SID>LowercaseHtmlTag()
 augroup END
 
 
@@ -916,3 +954,8 @@ set statusline+=%=
 set statusline+=%4*\ %{AutoFmtBadge()}\ \|\ %{HttpServerBadge()}\ 
 set statusline+=%2*\ 🏷️\ %{&filetype!=#''?&filetype:'no\ ft'}\ 
 set statusline+=%5*\ 📍\ %l:%c\ (%p%%)\ %*
+
+" ==========================================
+" Lsp  - ~/.vim/plugin/lsp_setup.vim
+" ==========================================
+
