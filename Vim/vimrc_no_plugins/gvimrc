@@ -1,0 +1,24 @@
+" ==========================================
+" GVim settings - Iceberg Custom dark theme
+" ==========================================
+set background=dark
+set termguicolors
+
+if !empty(globpath(&rtp, 'colors/gizeberg.vim'))
+  colorscheme gizeberg
+else
+  colorscheme habamax
+endif
+
+" Eksplicitna tamna pozadina za GVim (overridea eventualni guibg=NONE iz ~/.vimrc)
+hi Normal guifg=#c6c8d1 guibg=#161821
+hi NonText guifg=#444b71 guibg=#161821
+
+" Ako je u ~/.vimrc definirana SetupPowerlineColors(), ponovno primijeni boje za GUI
+if exists('*SetupPowerlineColors')
+  call SetupPowerlineColors()
+endif
+
+" Po želji prilagodi GUI font i sučelje (npr. sakrij toolbar)
+set guioptions-=T
+set guifont=FiraCode\ Nerd\ Font\ Mono\ Regular\ 12
