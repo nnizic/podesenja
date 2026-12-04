@@ -65,6 +65,34 @@ function! s:SetupLsp() abort
                     \ })
     endif
 
+
+    if executable('vscode-html-language-server')
+        call add(l:lsp_servers, #{
+                    \ name: 'html-ls',
+                    \ filetype: ['html'],
+                    \ path: 'vscode-html-language-server',
+                    \ args: ['--stdio']
+                    \ })
+    endif
+
+    if executable('vscode-css-language-server')
+        call add(l:lsp_servers, #{
+                    \ name: 'css-ls',
+                    \ filetype: ['css', 'scss', 'less'],
+                    \ path: 'vscode-css-language-server',
+                    \ args: ['--stdio']
+                    \ })
+    endif
+
+    if executable('vscode-json-language-server')
+        call add(l:lsp_servers, #{
+                    \ name: 'json-ls',
+                    \ filetype: ['json', 'jsonc'],
+                    \ path: 'vscode-json-language-server',
+                    \ args: ['--stdio']
+                    \ })
+    endif
+
     if !empty(l:lsp_servers) && exists('*LspAddServer')
         call LspAddServer(l:lsp_servers)
     endif
@@ -82,11 +110,11 @@ function! s:SetupLsp() abort
 
 
 
-" Ukloni pozadinu virtualnom tekstu
+    " Ukloni pozadinu virtualnom tekstu
     highlight clear LspDiagVirtualTextError
     highlight link LspDiagVirtualTextError Comment
-    
-" Ukloni pozadinu na inline dijagnostici i postavi samo boju teksta
+
+    " Ukloni pozadinu na inline dijagnostici i postavi samo boju teksta
     highlight clear LspDiagInlineError
     highlight LspDiagInlineError ctermfg=Red guifg=#ff5555 cterm=underline gui=underline
 
@@ -96,21 +124,21 @@ function! s:SetupLsp() abort
     " Brži odziv za CursorHold (u milisekundama)
     set updatetime=300
 
-function! s:ToggleLspOutline() abort
-    for l:nr in range(1, winnr('$'))
-        let l:buf = winbufnr(l:nr)
-        if getbufvar(l:buf, '&filetype') =~? 'outline' || bufname(l:buf) =~? 'outline'
-            execute l:nr . 'wincmd c'
-            return
-        endif
-    endfor
-    LspOutline
-endfunction
+    function! s:ToggleLspOutline() abort
+        for l:nr in range(1, winnr('$'))
+            let l:buf = winbufnr(l:nr)
+            if getbufvar(l:buf, '&filetype') =~? 'outline' || bufname(l:buf) =~? 'outline'
+                execute l:nr . 'wincmd c'
+                return
+            endif
+        endfor
+        LspOutline
+    endfunction
 
 
 
     augroup lsp_keymaps
-        
+
         autocmd!
         autocmd User LspAttached nnoremap <buffer> <silent> gd :LspGotoDefinition<CR>
         autocmd User LspAttached nnoremap <buffer> <silent> gr :LspShowReferences<CR>
@@ -120,6 +148,6 @@ endfunction
         autocmd User LspAttached nnoremap <buffer> <silent> [d :LspDiagPrev<CR>
         autocmd User LspAttached nnoremap <buffer> <silent> ]d :LspDiagNext<CR>
         autocmd User LspAttached autocmd CursorHold <buffer> silent! LspDiagCurrent
-    autocmd User LspAttached nnoremap <buffer> <silent> <Leader>o :call <SID>ToggleLspOutline()<CR>
+        autocmd User LspAttached nnoremap <buffer> <silent> <Leader>o :call <SID>ToggleLspOutline()<CR>
     augroup END
 endfunction
